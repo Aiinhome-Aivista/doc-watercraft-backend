@@ -690,7 +690,7 @@ def update_gate_entry(gate_id):
 
         if vessel_id is not None or compressor_no is not None or cargo_start_datetime is not None or cargo_end_datetime is not None:
             # Check if cargo operation exists
-            cursor.execute("SELECT id FROM cargo_operations WHERE gate_entry_id = %s LIMIT 1", (gate_id,))
+            cursor.execute("SELECT id FROM cargo_operations WHERE gate_entry_id = %s ORDER BY id DESC LIMIT 1", (gate_id,))
             op_row = cursor.fetchone()
 
             if op_row:
@@ -790,4 +790,4 @@ def update_gate_entry(gate_id):
 
     finally:
         cursor.close()
-        conn.close()
+        conn.close()
