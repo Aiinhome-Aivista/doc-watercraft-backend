@@ -18,7 +18,7 @@ def export_full_report():
 
         # ================= FILTERS =================
         party_id = request.args.get("party_id")
-        vessel_id = request.args.get("vessel_id")
+        vessel_ids = [v for v in request.args.getlist("vessel_id") if v]
         start = request.args.get("period_start")
         end = request.args.get("period_end")
 
@@ -29,9 +29,10 @@ def export_full_report():
             conditions.append("v.party_id = %s")
             params.append(party_id)
 
-        if vessel_id:
-            conditions.append("v.id = %s")
-            params.append(vessel_id)
+        if vessel_ids:
+            placeholders = ", ".join(["%s"] * len(vessel_ids))
+            conditions.append(f"v.id IN ({placeholders})")
+            params.extend(vessel_ids)
 
         if start and end:
             conditions.append("DATE(v.created_at) BETWEEN %s AND %s")
