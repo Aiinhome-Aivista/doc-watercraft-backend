@@ -71,10 +71,10 @@ def export_full_report():
 
 FROM vessels v
 LEFT JOIN party_masters pm ON pm.id = v.party_id
-LEFT JOIN gate_entries ge ON ge.party_id = v.party_id
+LEFT JOIN cargo_operations co ON co.vessel_id = v.id
+LEFT JOIN gate_entries ge ON ge.id = co.gate_entry_id
 LEFT JOIN vehicle_master vm ON vm.id = ge.vehicle_id
 LEFT JOIN wbin_records wr ON wr.gate_entry_id = ge.id
-LEFT JOIN cargo_operations co ON co.vessel_id = v.id
 LEFT JOIN bill_details bd ON bd.vessel_id = v.id
 LEFT JOIN bill_main bm ON bm.id = bd.bill_main_id
         {where}
