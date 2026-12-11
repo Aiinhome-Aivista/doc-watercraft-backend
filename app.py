@@ -17,7 +17,7 @@ from controllers.gate_controller import (
 )
 from controllers.partymasters_controller import (get_partymaster, get_partymasters, create_partymaster, update_partymaster,delete_partymaster)
 
-from controllers.billing_controller import (get_vessels_for_billing,generate_bill,pdf_bill_generator,download_bill_pdf,get_all_bills,update_bill,delete_bill)
+from controllers.billing_controller import (get_vessels_for_billing,generate_bill,check_voucher_number,pdf_bill_generator,download_bill_pdf,get_all_bills,update_bill,delete_bill)
 from controllers.export_controller import export_full_report, download_export, export_vehicle_movement_report, export_bills_report
 import os
 
@@ -162,6 +162,10 @@ def route_billing_vessels():return get_vessels_for_billing()
 @app.route(API + "/billing/generate", methods=["POST"])
 @token_required
 def route_generate_bill():return generate_bill()
+
+@app.route(API + "/billing/check-voucher", methods=["GET"])
+@token_required
+def route_check_voucher():return check_voucher_number()
 
 @app.route(API + '/rates/<int:vessel_id>/<int:rate_id>', methods=['POST'])
 @token_required

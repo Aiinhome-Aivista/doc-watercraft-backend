@@ -232,82 +232,105 @@ def generate_bill():
     data = request.get_json()
 
     party_id = data.get("party_id")
-    vessel_id = data.get("vessel_id")
+    raw_vessel_ids = data.get("vessel_ids")
+    if raw_vessel_ids and isinstance(raw_vessel_ids, list):
+        vessel_ids = [int(v) for v in raw_vessel_ids if v]
+    elif data.get("vessel_id"):
+        vessel_ids = [int(data.get("vessel_id"))]
+    else:
+        vessel_ids = []
     start_date = data.get("period_start")
     end_date = data.get("period_end")
+    is_preview = bool(data.get("preview", False))
 
-    if not party_id or not vessel_id:
-        return jsonify({"success": False, "message": "party_id and vessel_id required"}), 400
+    if not party_id or not vessel_ids:
+        return jsonify({"success": False, "message": "party_id and vessel_ids required"}), 400
 
     conn = get_db_connection()
     cursor = conn.cursor()
 
     try:
-        # Check if bill has already been generated
-        cursor.execute("SELECT is_generated FROM vessels WHERE id = %s", (vessel_id,))
-        vessel_row = cursor.fetchone()
-        if not vessel_row:
-            return jsonify({"success": False, "message": "Vessel not found"}), 404
-        if vessel_row[0] == 1:
-            return jsonify({"success": False, "message": "Bill has already been generated for this vessel"}), 400
-
         total_base = Decimal(0)
         total_gst = Decimal(0)
         bill_details = []
 
-        context = build_context(vessel_id)
-        rates = fetch_rates(vessel_id)
-        context["all_rates"] = rates
+        for v_id in vessel_ids:
+            # Check if bill has already been generated
+            cursor.execute("SELECT is_generated FROM vessels WHERE id = %s", (v_id,))
+            vessel_row = cursor.fetchone()
+            if not vessel_row:
+                return jsonify({"success": False, "message": f"Vessel {v_id} not found"}), 404
+            if vessel_row[0] == 1:
+                return jsonify({"success": False, "message": f"Bill has already been generated for vessel {v_id}"}), 400
 
-        processed_logic5 = False
-        processed_activities = set()   # 🔥 FIX
+            context = build_context(v_id)
+            rates = fetch_rates(v_id)
+            context["all_rates"] = rates
 
-        for r in rates:
-            activity = r["activity"]
-            formula = r["formula"]
+            processed_logic5 = False
+            processed_activities = set()   # 🔥 FIX
 
-            # 🚨 Skip duplicate activities (except Logic5)
-            if formula != "Logic5":
-                if activity in processed_activities:
+            for r in rates:
+                activity = r["activity"]
+                formula = r["formula"]
+
+                # 🚨 Skip duplicate activities (except Logic5)
+                if formula != "Logic5":
+                    if activity in processed_activities:
+                        continue
+                    processed_activities.add(activity)
+
+                # Logic5 handled once
+                if formula == "Logic5":
+                    if processed_logic5:
+                        continue
+                    processed_logic5 = True
+
+                qty, amount, final_rate = calculate_amount(r, context)
+
+                if qty == 0 or amount == 0:
                     continue
-                processed_activities.add(activity)
 
-            # Logic5 handled once
-            if formula == "Logic5":
-                if processed_logic5:
-                    continue
-                processed_logic5 = True
+                gst_rate = Decimal(r["gst_rate"])
+                gst = (amount * gst_rate) / Decimal(100)
 
-            qty, amount, final_rate = calculate_amount(r, context)
+                total_base += amount
+                total_gst += gst
 
-            if qty == 0 or amount == 0:
-                continue
-
-            gst_rate = Decimal(r["gst_rate"])
-            gst = (amount * gst_rate) / Decimal(100)
-
-            total_base += amount
-            total_gst += gst
-
-            bill_details.append({
-                "vessel_id": vessel_id,
-                "activity": activity,
-                "qty": float(qty),
-                "rate": float(final_rate),
-                "amount": float(amount),
-                "gst_rate": float(gst_rate),
-                "gst_amount": float(gst),
-                "remarks": ""
-            })
+                bill_details.append({
+                    "vessel_id": v_id,
+                    "activity": activity,
+                    "qty": float(qty),
+                    "rate": float(final_rate),
+                    "amount": float(amount),
+                    "gst_rate": float(gst_rate),
+                    "gst_amount": float(gst),
+                    "remarks": ""
+                })
 
         total_bill_value = total_base + total_gst
+
+        if is_preview:
+            return jsonify({
+                "success": True,
+                "preview": True,
+                "total_base": float(total_base),
+                "total_gst": float(total_gst),
+                "total_bill": float(total_bill_value),
+                "details": bill_details
+            })
 
         cgst = total_gst / 2
         sgst = total_gst / 2
         igst = Decimal(0)
         round_off = Decimal(0)
 
-        voucher_number = f"BILL-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        # voucher_number = f"BILL-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        voucher_number = (data.get("voucher_number") or "").strip() or f"BILL-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+
+        cursor.execute("SELECT id FROM bill_main WHERE voucher_number = %s LIMIT 1", (voucher_number,))
+        if cursor.fetchone():
+            return jsonify({"success": False, "message": f"Voucher number '{voucher_number}' already exists"}), 400
 
         cursor.execute("""
             INSERT INTO bill_main (
@@ -352,8 +375,9 @@ def generate_bill():
                 d["gst_amount"]
             ))
 
-        # Mark vessel bill as generated
-        cursor.execute("UPDATE vessels SET is_generated = 1 WHERE id = %s", (vessel_id,))
+        # Mark all vessels as generated
+        for v_id in vessel_ids:
+            cursor.execute("UPDATE vessels SET is_generated = 1 WHERE id = %s", (v_id,))
 
         conn.commit()
 
@@ -375,12 +399,28 @@ def generate_bill():
         cursor.close()
         conn.close()
 
+def check_voucher_number():
+    voucher_number = (request.args.get("voucher_number") or "").strip()
+    if not voucher_number:
+        return jsonify({"success": True, "exists": False})
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT id FROM bill_main WHERE voucher_number = %s LIMIT 1", (voucher_number,))
+        exists = cursor.fetchone() is not None
+        return jsonify({"success": True, "exists": exists})
+    finally:
+        cursor.close()
+        conn.close()
+
+
 def get_vessels_for_billing():
     data = request.get_json()
 
     party_id = data.get("party_id")
     start_date = data.get("period_start")
     end_date = data.get("period_end")
+    is_preview = bool(data.get("preview", False))
 
     if not party_id or not start_date or not end_date:
         return jsonify({
@@ -513,6 +553,7 @@ def pdf_bill_generator():
     vessel_ids = data.get("vessel_ids") or []
     start_date = data.get("period_start")
     end_date = data.get("period_end")
+    is_preview = bool(data.get("preview", False))
 
     if not party_id or not vessel_ids:
         return jsonify({
