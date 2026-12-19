@@ -348,7 +348,7 @@ def export_vehicle_movement_report():
 
             def fmt_dt(val):
                 if isinstance(val, datetime):
-                    return val.strftime("%d-%m-%y %H:%M")
+                    return val.strftime("%d-%m-%y %H-%M")
                 return val or "—"
 
             vessel_groups[v_name]["rows"].append({
