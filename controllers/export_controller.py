@@ -465,7 +465,7 @@ def export_vehicle_movement_report():
                 c2_lbl = ws.cell(row=current_row, column=3, value="Vessel berthing date/time")
                 
                 b_dt = v_data["berthing_datetime"]
-                b_dt_str = b_dt.strftime("%d.%m.%Y %H:%M") if isinstance(b_dt, datetime) else (b_dt or "")
+                b_dt_str = b_dt.strftime("%d.%m.%Y %H-%M") if isinstance(b_dt, datetime) else (b_dt or "")
                 c2_val = ws.cell(row=current_row, column=4, value=b_dt_str)
 
                 c5_lbl = ws.cell(row=current_row, column=5, value="ETA")
@@ -482,12 +482,12 @@ def export_vehicle_movement_report():
                 c4_lbl = ws.cell(row=current_row + 1, column=3, value="Vessel UNberthing date/time")
                 
                 s_dt = v_data["sailing_datetime"]
-                s_dt_str = s_dt.strftime("%d.%m.%Y %H:%M") if isinstance(s_dt, datetime) else (s_dt or "")
+                s_dt_str = s_dt.strftime("%d.%m.%Y %H-%M") if isinstance(s_dt, datetime) else (s_dt or "")
                 c4_val = ws.cell(row=current_row + 1, column=4, value=s_dt_str)
 
                 c6_lbl = ws.cell(row=current_row + 1, column=5, value="Mooring date/time")
                 m_dt = v_data.get("mooring_datetime")
-                m_dt_str = m_dt.strftime("%d.%m.%Y %H:%M") if isinstance(m_dt, datetime) else (m_dt or "")
+                m_dt_str = m_dt.strftime("%d.%m.%Y %H-%M") if isinstance(m_dt, datetime) else (m_dt or "")
                 c6_val = ws.cell(row=current_row + 1, column=6, value=m_dt_str)
 
                 # Format Vessel Header Block cells
